@@ -1,0 +1,332 @@
+{
+  "name": "FYP Missing Submissions Check",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtHour": 20
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "9202e311-62c4-42b5-b2fc-b4498794277a",
+      "name": "Schedule Trigger",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y",
+          "mode": "list",
+          "cachedResultName": "FYP Progress Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 344798050,
+          "mode": "list",
+          "cachedResultName": "Form Responses 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit#gid=344798050"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        416,
+        0
+      ],
+      "id": "2b26ea9c-9ea4-403d-ae4b-dc1ed1230b2e",
+      "name": "Read All Submissions",
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "whzLfYNiRdMI0eXC",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y",
+          "mode": "list",
+          "cachedResultName": "FYP Progress Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1273983899,
+          "mode": "list",
+          "cachedResultName": "Groups Registry",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit#gid=1273983899"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        208,
+        0
+      ],
+      "id": "59b50cae-d08c-4c2e-8e0a-068dfb4b4e62",
+      "name": "Read Groups Registry",
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "whzLfYNiRdMI0eXC",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all groups from registry\nconst registry = $('Read Groups Registry').all().map(i => i.json);\n\n// Get all submissions\nconst submissions = $('Read All Submissions').all().map(i => i.json);\n\n// Get start of current week (Monday)\nconst now = new Date();\nconst dayOfWeek = now.getDay();\nconst daysToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;\nconst monday = new Date(now);\nmonday.setDate(now.getDate() - daysToMonday);\nmonday.setHours(0, 0, 0, 0);\n\n// Get submissions from this week\nconst thisWeekSubmissions = submissions.filter(row => {\n  if (!row['Timestamp']) return false;\n  \n  let submissionDate;\n  const raw = row['Timestamp'];\n  \n  // Handle Excel serial number format\n  if (!isNaN(raw)) {\n    // Excel serial: days since Jan 1 1900\n    const excelEpoch = new Date(1899, 11, 30);\n    submissionDate = new Date(excelEpoch.getTime() + parseFloat(raw) * 86400000);\n  } else {\n    submissionDate = new Date(raw);\n  }\n  \n  return submissionDate >= monday;\n});\n\n// Get groups that submitted this week\nconst submittedGroupNames = [...new Set(\n  thisWeekSubmissions.map(s => s['Group Name'])\n)];\n\n// Find missing groups (active only)\nconst missingGroups = registry\n  .filter(group => group['Active'] === 'Yes')\n  .filter(group => !submittedGroupNames.includes(group['Group Name']))\n  .map(group => {\n    const groupName = group['Group Name'];\n\n    // Get all submissions for this group sorted by week descending\n    const groupHistory = submissions\n      .filter(s => s['Group Name'] === groupName)\n      .sort((a, b) => {\n        const weekA = parseInt((a['Week Number'] || '').replace('Week ', ''));\n        const weekB = parseInt((b['Week Number'] || '').replace('Week ', ''));\n        return weekB - weekA;\n      });\n\n    // Check last 2 weeks of submissions\n    const lastSubmission = groupHistory[0] || null;\n    const lastSubmissionWeek = lastSubmission\n      ? parseInt((lastSubmission['Week Number'] || '').replace('Week ', ''))\n      : 0;\n\n    // Get current week number (approximate from start date)\n    const startDate = new Date(group['Start Date']);\n    const weeksSinceStart = Math.ceil((now - startDate) / (7 * 24 * 60 * 60 * 1000));\n    const currentWeek = Math.min(weeksSinceStart, parseInt(group['Total Weeks']));\n\n    // Missed 2+ consecutive weeks if gap between last submission and current week >= 2\n    const weekGap = currentWeek - lastSubmissionWeek;\n    const missedMultipleWeeks = weekGap >= 2;\n\n    return {\n      groupName: groupName,\n      projectTitle: group['Project Title'],\n      groupLeadName: group['Group Lead Name'],\n      groupLeadEmail: group['Group Lead Email'],\n      supervisorName: group['Supervisor Name'],\n      supervisorEmail: group['Supervisor Email'],\n      allMembers: group['All Member Names'],\n      lastSubmissionWeek: lastSubmission ? lastSubmission['Week Number'] : 'Never submitted',\n      currentWeek: currentWeek,\n      weekGap: weekGap,\n      missedMultipleWeeks: missedMultipleWeeks,\n      totalSubmissions: groupHistory.length\n    };\n  });\n\n// If no missing groups return empty indicator\nif (missingGroups.length === 0) {\n  return [{\n    json: {\n      noMissingGroups: true,\n      message: 'All groups submitted this week'\n    }\n  }];\n}\n\n// Return one item per missing group\nreturn missingGroups.map(group => ({ json: group }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        0
+      ],
+      "id": "6aa6a80b-d39b-4eb0-812f-8f8e1bbc07a5",
+      "name": "Detect Missing Groups",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "4763e01a-1506-44e5-a4be-012095198869",
+              "leftValue": "={{ $json.groupName }}",
+              "rightValue": true,
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        832,
+        0
+      ],
+      "id": "e7dad863-e024-45d2-a632-9e2cb8b532be",
+      "name": "Is Group Missing?"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        96
+      ],
+      "id": "86ccdc5b-3d42-4872-b322-a53e050a6821",
+      "name": "No Operation, do nothing"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.groupLeadEmail }}",
+        "subject": "=📌 FYP Weekly Submission Reminder — {{ $json.groupName }}",
+        "message": "=<div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;\">    <div style=\"background: #f39c12; padding: 20px; border-radius: 8px 8px 0 0;\">     <h2 style=\"color: white; margin: 0;\">📌 Weekly Progress Submission Reminder</h2>     <p style=\"color: #fef9e7; margin: 5px 0 0 0;\">Please submit your progress update</p>   </div>    <div style=\"border: 1px solid #eee; padding: 20px; border-radius: 0 0 8px 8px;\">      <p style=\"color: #34495e;\">Dear {{ $json.groupLeadName }},</p>      <p style=\"color: #34495e; line-height: 1.6;\">       This is a reminder that your group <strong>{{ $json.groupName }}</strong>        has not submitted a weekly progress update yet this week.     </p>      <div style=\"background: #fef9e7; border-left: 4px solid #f39c12; padding: 15px; margin: 20px 0; border-radius: 4px;\">       <table style=\"width: 100%;\">         <tr>           <td style=\"color: #7f8c8d; padding: 5px;\">Group</td>           <td style=\"padding: 5px; font-weight: bold;\">{{ $json.groupName }}</td>         </tr>         <tr>           <td style=\"color: #7f8c8d; padding: 5px;\">Project</td>           <td style=\"padding: 5px;\">{{ $json.projectTitle }}</td>         </tr>         <tr>           <td style=\"color: #7f8c8d; padding: 5px;\">Last Submission</td>           <td style=\"padding: 5px;\">{{ $json.lastSubmissionWeek }}</td>         </tr>         <tr>           <td style=\"color: #7f8c8d; padding: 5px;\">Members</td>           <td style=\"padding: 5px;\">{{ $json.allMembers }}</td>         </tr>       </table>     </div>      <p style=\"color: #34495e; line-height: 1.6;\">       Please submit your weekly progress report as soon as possible.        Regular submissions help your supervisor track your progress        and provide timely feedback.     </p>      <div style=\"text-align: center; margin: 25px 0;\">       <a href=\"https://docs.google.com/forms/d/e/1FAIpQLSdhbBOZEWM8MjSNM7Wd094-hwW8OiPvG9mR3VAcEkCZp14iOw/viewform\"           style=\"background: #2c3e50; color: white; padding: 12px 30px;                  border-radius: 5px; text-decoration: none; font-weight: bold;\">         Submit Progress Update       </a>     </div>      <hr style=\"border: none; border-top: 1px solid #eee; margin: 20px 0;\"/>     <p style=\"color: #bdc3c7; font-size: 12px; margin: 0;\">       FYP Supervision System<br/>       Supervisor: {{ $json.supervisorName }}<br/>       This is an automated reminder.     </p>    </div> </div>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        -96
+      ],
+      "id": "fb4b4038-e1ca-4cb2-a315-05cd507a7a22",
+      "name": "Email Reminder to Group",
+      "webhookId": "c56f5dfa-058f-498a-8355-cb22b49ba0f1",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "RPmVitT3NH9aSnTO",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ffaf760a-8567-421c-acb5-6014274539ec",
+              "leftValue": "={{ $('Is Group Missing?').item.json.missedMultipleWeeks }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1248,
+        -96
+      ],
+      "id": "67c36e52-87bb-4af1-bbb6-53b6a5ca1747",
+      "name": "Missed 2+ Weeks?"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Is Group Missing?').item.json.supervisorEmail }}",
+        "subject": "=🚨 FYP No Submission Alert — {{ $('Is Group Missing?').item.json.groupName }}",
+        "message": "=<div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;\">    <div style=\"background: #c0392b; padding: 20px; border-radius: 8px 8px 0 0;\">     <h2 style=\"color: white; margin: 0;\">🚨 Missing Submission Alert</h2>     <p style=\"color: #fadbd8; margin: 5px 0 0 0;\">Group has not submitted for multiple weeks</p>   </div>    <div style=\"border: 1px solid #eee; padding: 20px; border-radius: 0 0 8px 8px;\">      <p style=\"color: #34495e;\">Dear {{ $('Is Group Missing?').item.json.supervisorName }},</p>      <p style=\"color: #34495e; line-height: 1.6;\">       <strong>{{ $('Is Group Missing?').item.json.groupName }}</strong> has missed weekly progress        submissions for <strong>{{ $('Is Group Missing?').item.json.weekGap }} consecutive weeks</strong>.        Immediate attention may be required.     </p>      <div style=\"background: #fdf2f2; border-left: 4px solid #e74c3c; padding: 15px; margin: 20px 0; border-radius: 4px;\">       <table style=\"width: 100%;\">         <tr>           <td style=\"color: #7f8c8d; padding: 5px;\">Group</td>           <td style=\"padding: 5px; font-weight: bold;\">{{ $('Is Group Missing?').item.json.groupName }}</td>         </tr>         <tr>           <td style=\"color: #7f8c8d; padding: 5px;\">Project</td>           <td style=\"padding: 5px;\">{{ $('Is Group Missing?').item.json.projectTitle }}</td>         </tr>         <tr>           <td style=\"color: #7f8c8d; padding: 5px;\">Members</td>           <td style=\"padding: 5px;\">{{ $('Is Group Missing?').item.json.allMembers }}</td>         </tr>         <tr>           <td style=\"color: #7f8c8d; padding: 5px;\">Last Submission</td>           <td style=\"padding: 5px; color: #e74c3c; font-weight: bold;\">{{ $('Is Group Missing?').item.json.lastSubmissionWeek }}</td>         </tr>         <tr>           <td style=\"color: #7f8c8d; padding: 5px;\">Current Week</td>           <td style=\"padding: 5px;\">Week {{ $('Is Group Missing?').item.json.currentWeek }}</td>         </tr>         <tr>           <td style=\"color: #7f8c8d; padding: 5px;\">Weeks Missed</td>           <td style=\"padding: 5px; color: #e74c3c; font-weight: bold;\">{{ $('Is Group Missing?').item.json.weekGap }} weeks</td>         </tr>         <tr>           <td style=\"color: #7f8c8d; padding: 5px;\">Total Submissions</td>           <td style=\"padding: 5px;\">{{ $('Is Group Missing?').item.json.totalSubmissions }}</td>         </tr>       </table>     </div>      <p style=\"color: #34495e; line-height: 1.6;\">       Please reach out to this group directly to understand        their situation and ensure they are making progress.     </p>      <hr style=\"border: none; border-top: 1px solid #eee; margin: 20px 0;\"/>     <p style=\"color: #bdc3c7; font-size: 12px; margin: 0;\">       FYP Supervision System — Automated Alert<br/>       Full data: <a href=\"https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y\">View Google Sheet</a>     </p>    </div> </div>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1456,
+        -128
+      ],
+      "id": "e8ce8773-5322-4624-aa38-7c6fce05561e",
+      "name": "Alert Supervisor",
+      "webhookId": "f5ec7456-6c54-4bd0-a9bb-6e5441083bde",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "RPmVitT3NH9aSnTO",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Groups Registry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Groups Registry": {
+      "main": [
+        [
+          {
+            "node": "Read All Submissions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Submissions": {
+      "main": [
+        [
+          {
+            "node": "Detect Missing Groups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Missing Groups": {
+      "main": [
+        [
+          {
+            "node": "Is Group Missing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Group Missing?": {
+      "main": [
+        [
+          {
+            "node": "Email Reminder to Group",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Reminder to Group": {
+      "main": [
+        [
+          {
+            "node": "Missed 2+ Weeks?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Missed 2+ Weeks?": {
+      "main": [
+        [
+          {
+            "node": "Alert Supervisor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "81e31137-cda7-4c66-a190-df15e30c1da0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4358cd4aaedaf1953c007e01bb8bbc0d484275f3ceca59ecc53369e35ad5eb54"
+  },
+  "id": "APehOUh7LSJMwIvM",
+  "tags": []
+}

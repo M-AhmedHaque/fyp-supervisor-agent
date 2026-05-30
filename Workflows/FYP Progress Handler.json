@@ -1,0 +1,682 @@
+{
+  "name": "FYP Progress Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y",
+          "mode": "list",
+          "cachedResultName": "FYP Progress Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 344798050,
+          "mode": "list",
+          "cachedResultName": "Form Responses 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit#gid=344798050"
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "eef4afc8-9681-4bd7-af5f-93ec342f2643",
+      "name": "Google Sheets Trigger",
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "7lAG40XnRHww3ggV",
+          "name": "Google Sheets Trigger OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y",
+          "mode": "list",
+          "cachedResultName": "FYP Progress Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1273983899,
+          "mode": "list",
+          "cachedResultName": "Groups Registry",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit#gid=1273983899"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Group Name",
+              "lookupValue": "={{ $json['Group Name'] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "723117b1-077d-48f4-9e89-781ad5ea7205",
+      "name": "Google Sheets",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "whzLfYNiRdMI0eXC",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y",
+          "mode": "list",
+          "cachedResultName": "FYP Progress Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 344798050,
+          "mode": "list",
+          "cachedResultName": "Form Responses 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit#gid=344798050"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Group Name",
+              "lookupValue": "={{ $json.groupName }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        0
+      ],
+      "id": "ae20fe91-703d-4316-95f1-de97b8c04983",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "whzLfYNiRdMI0eXC",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get data from previous nodes\nconst submission = $('Google Sheets Trigger').item.json;\nconst registry = $('Google Sheets').item.json;\n\n// --- Parse Week Number ---\nconst weekStr = submission['Week Number'] || 'Week 1';\nconst weekNumber = parseInt(weekStr.replace('Week ', ''));\n\n// --- Convert % range to midpoint number ---\nconst percentMap = {\n  '0-10%': 5,\n  '11-20%': 15,\n  '21-30%': 25,\n  '31-40%': 35,\n  '41-50%': 45,\n  '51-60%': 55,\n  '61-70%': 65,\n  '71-80%': 75,\n  '81-90%': 85,\n  '91-100%': 95\n};\n\nconst percentRaw = submission['Overall completion % '] || '0-10%';\nconst actualPercent = percentMap[percentRaw.trim()] || 5;\n\n// --- Calculate Expected % ---\nconst totalWeeks = parseInt(registry['Total Weeks']) || 12;\nconst expectedPercent = Math.round((weekNumber / totalWeeks) * 100);\n\n// --- Calculate Gap ---\nconst gap = expectedPercent - actualPercent;\n\n// --- Determine Status ---\nlet status;\nif (gap <= 15) status = 'On Track';\nelse if (gap <= 30) status = 'At Risk';\nelse status = 'Behind';\n\n// --- Return merged object ---\nreturn {\n  json: {\n    // Submission fields\n    timestamp: $('Google Sheets Trigger').item.json['Timestamp'],\n    groupName: submission['Group Name'],\n    projectTitle: submission['Project Title'],\n    groupLeadName: submission['Group Lead Name'],\n    groupLeadEmail: submission['Group Lead Email'],\n    weekNumber: weekNumber,\n    completedWork: submission['What did your group complete this week?'],\n    blockers: submission['What blockers or problems did your group face?'],\n    nextWeekPlan: submission['What is your plan for next week?'],\n    helpNeeded: submission['Do you need supervisor help?'],\n    helpDetails: submission['If yes, describe what help you need'] || 'N/A',\n\n    // Registry fields\n    supervisorName: registry['Supervisor Name'],\n    supervisorEmail: registry['Supervisor Email'],\n    totalWeeks: totalWeeks,\n    allMembers: registry['All Member Names'],\n\n    // Calculated\n    actualPercent: actualPercent,\n    expectedPercent: expectedPercent,\n    gap: gap,\n    status: status\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "b0bf3235-b8c8-4a8a-babf-e43319863e46",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get enriched data from Node 3\nconst current = $('Code').item.json;\n\n// Get all history rows from Node 4\nconst historyRows = $input.all();\n\n// Current week number to exclude from history\nconst currentWeek = current.weekNumber;\n\n// Convert % range to midpoint\nconst percentMap = {\n  '0-10%': 5,\n  '11-20%': 15,\n  '21-30%': 25,\n  '31-40%': 35,\n  '41-50%': 45,\n  '51-60%': 55,\n  '61-70%': 65,\n  '71-80%': 75,\n  '81-90%': 85,\n  '91-100%': 95\n};\n\n// Filter out current week, sort ascending\nconst sorted = historyRows\n  .map(row => row.json)\n  .filter(row => row['Week Number'])\n  .filter(row => {\n    const rowWeek = parseInt((row['Week Number'] || '').replace('Week ', ''));\n    return rowWeek < currentWeek;\n  })\n  .sort((a, b) => {\n    const weekA = parseInt((a['Week Number'] || '').replace('Week ', ''));\n    const weekB = parseInt((b['Week Number'] || '').replace('Week ', ''));\n    return weekA - weekB;\n  });\n\n// Format into readable history string\nlet historyText = '';\n\nif (sorted.length === 0) {\n  historyText = 'No previous submissions. This is the first submission.';\n} else {\n  sorted.forEach(row => {\n    const week = row['Week Number'] || 'Unknown';\n    const completed = row['What did your group complete this week?'] || 'N/A';\n    const blockers = row['What blockers or problems did your group face?'] || 'N/A';\n    const plan = row['What is your plan for next week?'] || 'N/A';\n    const percentRaw = (row['Overall completion % '] || '0-10%').trim();\n    const percent = percentMap[percentRaw] || 5;\n    const status = row['Progress Status'] || 'Not yet evaluated';\n    const flags = row['Flags'] || 'None';\n\n    historyText += `\n--- ${week} ---\nCompleted: ${completed}\nBlockers: ${blockers}\nNext Week Plan: ${plan}\nCompletion: ${percent}%\nStatus: ${status}\nFlags: ${flags}\n`;\n  });\n}\n\nreturn {\n  json: {\n    ...current,\n    formattedHistory: historyText,\n    totalPreviousSubmissions: sorted.length\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "7ca834b2-0b7a-4559-8d86-d679911ee86d",
+      "name": "Format History"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.item.json;\n\nconst prompt = `STUDENT GROUP PROFILE:\nGroup: ${data.groupName}\nProject: ${data.projectTitle}\nSupervisor: ${data.supervisorName}\nCurrent Week: ${data.weekNumber} of ${data.totalWeeks}\nExpected Completion: ${data.expectedPercent}%\nActual Completion: ${data.actualPercent}%\nStatus: ${data.status}\n\nSUBMISSION HISTORY:\n${data.formattedHistory}\n\nCURRENT WEEK SUBMISSION:\nCompleted: ${data.completedWork}\nBlockers: ${data.blockers}\nNext Week Plan: ${data.nextWeekPlan}\nHelp Needed: ${data.helpNeeded}\nHelp Details: ${data.helpDetails}\n\nTASKS:\n1. Analyze current submission against full history\n2. Detect suspicious patterns or concerning trends\n3. Generate specific honest constructive feedback\n4. List any flags detected\n5. Decide if supervisor intervention is needed\n\nRespond in this exact JSON format:\n{\n  \"feedback\": \"detailed feedback here\",\n  \"flags\": [\"flag1\", \"flag2\"],\n  \"supervisor_intervention\": true or false,\n  \"intervention_reason\": \"reason here or empty string\",\n  \"encouragement\": \"short motivating closing line\"\n}`;\n\nconst requestBody = {\n  model: \"llama-3.3-70b-versatile\",\n  temperature: 0.4,\n  max_tokens: 1000,\n  messages: [\n    {\n      role: \"system\",\n      content: \"You are an intelligent FYP progress evaluator at a Pakistani university. You analyze weekly progress reports from student groups and provide honest, specific, constructive feedback. You also detect suspicious patterns by comparing current submission with full history. Always respond in valid JSON only. No preamble, no explanation, no markdown backticks. Just raw JSON.\"\n    },\n    {\n      role: \"user\",\n      content: prompt\n    }\n  ]\n};\n\nreturn {\n  json: {\n    ...data,\n    requestBody: requestBody\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "67ab2340-c120-4cee-9b7b-61057e2ecba0",
+      "name": "Build Groq Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get previous enriched data\nconst previous = $('Build Groq Request').item.json;\n\n// Get raw Groq response\nconst rawResponse = $input.item.json;\n\n// Extract the content string\nconst contentStr = rawResponse.choices[0].message.content.trim();\n\n// Parse JSON safely\nlet aiResult;\ntry {\n  aiResult = JSON.parse(contentStr);\n} catch (e) {\n  // Fallback if AI returned something unexpected\n  aiResult = {\n    feedback: contentStr,\n    flags: [],\n    supervisor_intervention: false,\n    intervention_reason: '',\n    encouragement: 'Keep pushing forward!'\n  };\n}\n\n// Convert flags array to string\nconst flagsString = aiResult.flags && aiResult.flags.length > 0\n  ? aiResult.flags.join(', ')\n  : 'None';\n\n// Supervisor alerted flag\nconst supervisorAlerted = aiResult.supervisor_intervention ? 'Yes' : 'No';\n\nreturn {\n  json: {\n    // Carry forward all previous fields\n    ...previous,\n\n    // AI results\n    aiFeedback: aiResult.feedback,\n    flags: flagsString,\n    supervisorIntervention: aiResult.supervisor_intervention,\n    interventionReason: aiResult.intervention_reason || '',\n    encouragement: aiResult.encouragement,\n    supervisorAlerted: supervisorAlerted\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "0d750069-99df-4ca8-b8a7-12c8c0b285db",
+      "name": "Parse AI Response"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Parse AI Response').item.json.groupLeadEmail }}",
+        "subject": "=FYP Progress Feedback — {{ $('Parse AI Response').item.json.projectTitle }} — Week {{ $('Parse AI Response').item.json.weekNumber }}",
+        "message": "=```html\n<div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;\">\n\n  <div style=\"background: #2c3e50; padding: 20px; border-radius: 8px 8px 0 0;\">\n    <h2 style=\"color: white; margin: 0;\">FYP Weekly Progress Feedback</h2>\n    <p style=\"color: #bdc3c7; margin: 5px 0 0 0;\">\n      {{ $('Parse AI Response').item.json.projectTitle }} — Week {{ $('Parse AI Response').item.json.weekNumber }} of {{ $('Parse AI Response').item.json.totalWeeks }}\n    </p>\n  </div>\n\n  <div style=\"border: 1px solid #eee; padding: 20px; border-radius: 0 0 8px 8px;\">\n\n    <div style=\"background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px;\">\n      <table style=\"width: 100%;\">\n        <tr>\n          <td style=\"color: #7f8c8d;\">Progress Status</td>\n          <td style=\"font-weight: bold; color: {{ $('Parse AI Response').item.json.status === 'On Track' ? '#27ae60' : $('Parse AI Response').item.json.status === 'At Risk' ? '#f39c12' : '#e74c3c' }};\">\n            {{ $('Parse AI Response').item.json.status }}\n          </td>\n        </tr>\n\n        <tr>\n          <td style=\"color: #7f8c8d;\">Your Completion</td>\n          <td>{{ $('Parse AI Response').item.json.actualPercent }}%</td>\n        </tr>\n\n        <tr>\n          <td style=\"color: #7f8c8d;\">Expected Completion</td>\n          <td>{{ $('Parse AI Response').item.json.expectedPercent }}%</td>\n        </tr>\n\n        <tr>\n          <td style=\"color: #7f8c8d;\">Group Members</td>\n          <td>{{ $('Parse AI Response').item.json.allMembers }}</td>\n        </tr>\n      </table>\n    </div>\n\n    <h3 style=\"color: #2c3e50;\">Feedback</h3>\n\n    <p style=\"line-height: 1.8; color: #34495e;\">\n      {{ $('Parse AI Response').item.json.aiFeedback }}\n    </p>\n\n    <p style=\"color: #27ae60; font-style: italic; border-left: 3px solid #27ae60; padding-left: 10px;\">\n      {{ $('Parse AI Response').item.json.encouragement }}\n    </p>\n\n    <hr style=\"border: none; border-top: 1px solid #eee; margin: 20px 0;\"/>\n\n    <p style=\"color: #bdc3c7; font-size: 12px; margin: 0;\">\n      FYP Supervision System<br/>\n      Supervisor: {{ $('Parse AI Response').item.json.supervisorName }}<br/>\n      This is an automated message.\n    </p>\n\n  </div>\n</div>\n```\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2016,
+        0
+      ],
+      "id": "82ccafd0-697e-4d6f-b08d-1ceabb218e16",
+      "name": "Email Student",
+      "webhookId": "8be24ae9-71f4-4990-99ed-f534b6771dc4",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "RPmVitT3NH9aSnTO",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y",
+          "mode": "list",
+          "cachedResultName": "FYP Progress Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 344798050,
+          "mode": "list",
+          "cachedResultName": "Form Responses 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit#gid=344798050"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Supervisor Alerted": "={{ $json.supervisorAlerted }}",
+            "AI Feedback": "={{ $json.aiFeedback }}",
+            "Flags": "={{ $json.flags }}",
+            "Progress Status": "={{ $json.status }}",
+            "Gap": "={{ $json.gap }}",
+            "Expected %": "={{ $json.expectedPercent }}",
+            "Email Sent": "Yes",
+            "Timestamp": "={{ $json.timestamp }}"
+          },
+          "matchingColumns": [
+            "Timestamp"
+          ],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Group Name",
+              "displayName": "Group Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Project Title",
+              "displayName": "Project Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Group Lead Name",
+              "displayName": "Group Lead Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Group Lead Email",
+              "displayName": "Group Lead Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Week Number",
+              "displayName": "Week Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "What did your group complete this week?",
+              "displayName": "What did your group complete this week?",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "What blockers or problems did your group face?",
+              "displayName": "What blockers or problems did your group face?",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "What is your plan for next week?",
+              "displayName": "What is your plan for next week?",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Overall completion % ",
+              "displayName": "Overall completion % ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Do you need supervisor help?",
+              "displayName": "Do you need supervisor help?",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "If yes, describe what help you need",
+              "displayName": "If yes, describe what help you need",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Expected %",
+              "displayName": "Expected %",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Gap",
+              "displayName": "Gap",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Progress Status",
+              "displayName": "Progress Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Flags",
+              "displayName": "Flags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Feedback",
+              "displayName": "AI Feedback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Supervisor Alerted",
+              "displayName": "Supervisor Alerted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email Sent",
+              "displayName": "Email Sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1792,
+        0
+      ],
+      "id": "59b154e4-6b5e-46b5-b066-7f435e16c8a2",
+      "name": "Log to Sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "whzLfYNiRdMI0eXC",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $processEnv.GROQ_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.requestBody) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "cf30149c-4dc1-44cc-afa2-3c10d9a0a91b",
+      "name": "Groq AI"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ebe83b70-1d0b-4fd9-9a71-3258f0e1d5bc",
+              "leftValue": "={{ $('Parse AI Response').item.json.supervisorIntervention }}",
+              "rightValue": "Yes",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2240,
+        0
+      ],
+      "id": "9d0b9bd0-77ad-47fb-a6e1-8e586b9c94d5",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Parse AI Response').item.json.supervisorEmail }}",
+        "subject": "=⚠️ FYP Alert — {{ $('Parse AI Response').item.json.groupName }} — Week {{ $('Parse AI Response').item.json.weekNumber }}",
+        "message": "=<div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;\">    <div style=\"background: #c0392b; padding: 20px; border-radius: 8px 8px 0 0;\">     <h2 style=\"color: white; margin: 0;\">⚠️ FYP Supervision Alert</h2>     <p style=\"color: #fadbd8; margin: 5px 0 0 0;\">Immediate attention required</p>   </div>    <div style=\"border: 1px solid #eee; padding: 20px; border-radius: 0 0 8px 8px;\">      <p style=\"color: #34495e;\">Dear {{ $('Parse AI Response').item.json.supervisorName }},</p>     <p style=\"color: #34495e;\">       An automated review of <strong>{{ $('Parse AI Response').item.json.groupName }}</strong>'s        Week {{ $('Parse AI Response').item.json.weekNumber }} submission has detected concerns        requiring your attention.     </p>      <div style=\"background: #fdf2f2; border-left: 4px solid #e74c3c; padding: 15px; margin: 20px 0; border-radius: 4px;\">       <strong style=\"color: #c0392b;\">Flags Detected:</strong>       <p style=\"margin: 8px 0 0 0; color: #34495e;\">{{ $('Parse AI Response').item.json.flags }}</p>       <br/>       <strong style=\"color: #c0392b;\">Reason:</strong>       <p style=\"margin: 8px 0 0 0; color: #34495e;\">{{ $('Parse AI Response').item.json.interventionReason }}</p>     </div>      <h3 style=\"color: #2c3e50;\">Submission Summary</h3>     <table style=\"width: 100%; border-collapse: collapse;\">       <tr style=\"border-bottom: 1px solid #eee;\">         <td style=\"padding: 10px; color: #7f8c8d; width: 40%;\">Group</td>         <td style=\"padding: 10px;\">{{ $('Parse AI Response').item.json.groupName }}</td>       </tr>       <tr style=\"border-bottom: 1px solid #eee;\">         <td style=\"padding: 10px; color: #7f8c8d;\">Project</td>         <td style=\"padding: 10px;\">{{ $('Parse AI Response').item.json.projectTitle }}</td>       </tr>       <tr style=\"border-bottom: 1px solid #eee;\">         <td style=\"padding: 10px; color: #7f8c8d;\">Members</td>         <td style=\"padding: 10px;\">{{ $('Parse AI Response').item.json.allMembers }}</td>       </tr>       <tr style=\"border-bottom: 1px solid #eee;\">         <td style=\"padding: 10px; color: #7f8c8d;\">Week</td>         <td style=\"padding: 10px;\">{{ $('Parse AI Response').item.json.weekNumber }} of {{ $('Parse AI Response').item.json.totalWeeks }}</td>       </tr>       <tr style=\\\"border-bottom: 1px solid #eee;\\\">         <td style=\\\"padding: 10px; color: #7f8c8d;\\\">Completion</td>         <td style=\\\"padding: 10px;\\\">{{ $('Parse AI Response').item.json.actualPercent }}% (Expected: {{ $('Parse AI Response').item.json.expectedPercent }}%)</td>       </tr>       <tr style=\\\"border-bottom: 1px solid #eee;\\\">         <td style=\\\"padding: 10px; color: #7f8c8d;\\\">Status</td>         <td style=\\\"padding: 10px; color: #e74c3c; font-weight: bold;\\\">{{ $('Parse AI Response').item.json.status }}</td>       </tr>       <tr style=\\\"border-bottom: 1px solid #eee;\\\">         <td style=\\\"padding: 10px; color: #7f8c8d;\\\">Completed This Week</td>         <td style=\\\"padding: 10px;\\\">{{ $('Parse AI Response').item.json.completedWork }}</td>       </tr>       <tr>         <td style=\\\"padding: 10px; color: #7f8c8d;\\\">Blockers</td>         <td style=\\\"padding: 10px;\\\">{{ $('Parse AI Response').item.json.blockers }}</td>       </tr>     </table>     <div style=\\\"background: #f8f9fa; padding: 15px; border-radius: 8px; margin: 20px 0;\\\">       <strong>AI Feedback Given to Student:</strong>       <p style=\\\"margin: 8px 0 0 0; color: #34495e; line-height: 1.6;\\\">{{ $('Parse AI Response').item.json.aiFeedback }}</p>     </div>      <hr style=\\\"border: none; border-top: 1px solid #eee; margin: 20px 0;\\\"/>     <p style=\\\"color: #bdc3c7; font-size: 12px; margin: 0;\\\">       FYP Supervision System — Automated Alert<br/>       Please review and take appropriate action.     </p>    </div> </div>\"",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2464,
+        -96
+      ],
+      "id": "aa646c9c-ebc7-4ec3-8eed-9b2cded109ed",
+      "name": "Alert Supervisor",
+      "webhookId": "dd43301b-3723-4ab4-9abe-cd8bceace790",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "RPmVitT3NH9aSnTO",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2448,
+        96
+      ],
+      "id": "5a581e42-ddfc-4389-98d1-dff93bc63f7a",
+      "name": "No Operation, do nothing"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Sheets Trigger": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Format History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format History": {
+      "main": [
+        [
+          {
+            "node": "Build Groq Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Groq Request": {
+      "main": [
+        [
+          {
+            "node": "Groq AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Log to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Email Student",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq AI": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Student": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Alert Supervisor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "cf474cd9-afdd-47b3-80c8-85f215d40e49",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4358cd4aaedaf1953c007e01bb8bbc0d484275f3ceca59ecc53369e35ad5eb54"
+  },
+  "id": "r6T6eOHbnuTpXK0S",
+  "tags": []
+}

@@ -1,0 +1,280 @@
+{
+  "name": "FYP Monday Supervisor Briefing",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "1eeb3e51-6b8e-448b-aa41-618b96bce53c",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y",
+          "mode": "list",
+          "cachedResultName": "FYP Progress Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 344798050,
+          "mode": "list",
+          "cachedResultName": "Form Responses 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit#gid=344798050"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "50545f53-ca8b-4e5f-b1d3-4471cc593dee",
+      "name": "Read All Submissions",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "whzLfYNiRdMI0eXC",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y",
+          "mode": "list",
+          "cachedResultName": "FYP Progress Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1273983899,
+          "mode": "list",
+          "cachedResultName": "Groups Registry",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y/edit#gid=1273983899"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        0
+      ],
+      "id": "63bdf072-e045-4f12-b231-392f42e5c9a3",
+      "name": "Read Groups Registry",
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "whzLfYNiRdMI0eXC",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all submissions\nconst submissions = $('Read All Submissions').all().map(i => i.json);\n\n// Get all groups from registry\nconst registry = $('Read Groups Registry').all().map(i => i.json);\n\n// Get date 7 days ago\nconst sevenDaysAgo = new Date();\nsevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);\n\n// Filter submissions from last 7 days\nconst recentSubmissions = submissions.filter(row => {\n  if (!row['Timestamp']) return false;\n  const submissionDate = new Date(row['Timestamp']);\n  return submissionDate >= sevenDaysAgo;\n});\n\n// Get unique supervisors from registry\nconst supervisors = [...new Set(registry.map(g => g['Supervisor Email']))];\n\n// Build per-supervisor data\nconst supervisorData = supervisors.map(supervisorEmail => {\n  // Get this supervisor's groups\n  const supervisorGroups = registry.filter(g => g['Supervisor Email'] === supervisorEmail);\n  const supervisorName = supervisorGroups[0]['Supervisor Name'];\n\n  // For each group get their recent submission + last 3 weeks history\n  const groupSummaries = supervisorGroups.map(group => {\n    const groupName = group['Group Name'];\n\n    // All submissions for this group sorted by week\n    const groupHistory = submissions\n      .filter(s => s['Group Name'] === groupName)\n      .sort((a, b) => {\n        const weekA = parseInt((a['Week Number'] || '').replace('Week ', ''));\n        const weekB = parseInt((b['Week Number'] || '').replace('Week ', ''));\n        return weekB - weekA; // Most recent first\n      });\n\n    // Most recent submission\n    const latest = groupHistory[0] || null;\n\n    // Last 3 weeks\n    const last3Weeks = groupHistory.slice(0, 3).reverse();\n\n    // Format last 3 weeks\n    let historyText = '';\n    last3Weeks.forEach(row => {\n      const week = row['Week Number'] || 'Unknown';\n      const completed = row['What did your group complete this week?'] || 'N/A';\n      const blockers = row['What blockers or problems did your group face?'] || 'N/A';\n      const status = row['Progress Status'] || 'N/A';\n      const flags = row['Flags'] || 'None';\n      historyText += `${week}: Completed: ${completed} | Blockers: ${blockers} | Status: ${status} | Flags: ${flags}\\n`;\n    });\n\n    // Check if submitted this week\n    const submittedThisWeek = recentSubmissions.some(s => s['Group Name'] === groupName);\n\n    return {\n      groupName: groupName,\n      projectTitle: group['Project Title'],\n      members: group['All Member Names'],\n      latestWeek: latest ? latest['Week Number'] : 'No submissions',\n      latestStatus: latest ? latest['Progress Status'] : 'No submissions',\n      latestFlags: latest ? (latest['Flags'] || 'None') : 'N/A',\n      latestCompleted: latest ? latest['What did your group complete this week?'] : 'N/A',\n      latestBlockers: latest ? latest['What blockers or problems did your group face?'] : 'N/A',\n      latestPercent: latest ? latest['Overall completion % '] : 'N/A',\n      submittedThisWeek: submittedThisWeek,\n      last3WeeksHistory: historyText || 'No history available',\n      totalSubmissions: groupHistory.length\n    };\n  });\n\n  // Count statuses\n  const onTrack = groupSummaries.filter(g => g.latestStatus === 'On Track').length;\n  const atRisk = groupSummaries.filter(g => g.latestStatus === 'At Risk').length;\n  const behind = groupSummaries.filter(g => g.latestStatus === 'Behind').length;\n  const notSubmitted = groupSummaries.filter(g => !g.submittedThisWeek).length;\n\n  return {\n    json: {\n      supervisorName: supervisorName,\n      supervisorEmail: supervisorEmail,\n      totalGroups: supervisorGroups.length,\n      onTrack: onTrack,\n      atRisk: atRisk,\n      behind: behind,\n      notSubmitted: notSubmitted,\n      groupSummaries: groupSummaries,\n      today: new Date().toDateString()\n    }\n  };\n});\n\nreturn supervisorData;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "50b24a8c-0483-4a61-b0e2-bb2a9af4b1e5",
+      "name": "Group and Analyze"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.item.json;\n\n// Format group summaries into readable text\nlet groupsText = '';\ndata.groupSummaries.forEach(group => {\n  groupsText += `\nGROUP: ${group.groupName}\nProject: ${group.projectTitle}\nMembers: ${group.members}\nLatest Week: ${group.latestWeek}\nLatest Status: ${group.latestStatus}\nLatest Completion: ${group.latestPercent}\nLatest Flags: ${group.latestFlags}\nCompleted This Week: ${group.latestCompleted}\nCurrent Blockers: ${group.latestBlockers}\nSubmitted This Week: ${group.submittedThisWeek ? 'Yes' : 'NO - MISSING'}\n\nLast 3 Weeks History:\n${group.last3WeeksHistory}\n-------------------`;\n});\n\nconst prompt = `You are preparing a Monday morning FYP supervision briefing for a university supervisor.\n\nSUPERVISOR: ${data.supervisorName}\nDATE: ${data.today}\nTOTAL GROUPS: ${data.totalGroups}\n\nOVERVIEW:\nOn Track: ${data.onTrack}\nAt Risk: ${data.atRisk}\nBehind: ${data.behind}\nDid Not Submit This Week: ${data.notSubmitted}\n\nGROUP DETAILS:\n${groupsText}\n\nGenerate a professional Monday morning briefing containing:\n1. A concise overall health summary\n2. Per group: 2-3 line summary, current status, key concerns\n3. Groups needing immediate attention with specific reasons\n4. Recommended actions for this week\n5. Any patterns you notice across groups\n\nKeep tone professional and concise. Be specific not generic.\n\nRespond in this exact JSON format:\n{\n  \"overallSummary\": \"2-3 line overall health summary\",\n  \"groupBriefings\": [\n    {\n      \"groupName\": \"group name\",\n      \"summary\": \"3-4 line summary\",\n      \"status\": \"On Track / At Risk / Behind\",\n      \"concerns\": \"key concerns or None\",\n      \"recommendedAction\": \"specific action or None\"\n    }\n  ],\n  \"priorityGroups\": [\"group names needing immediate attention\"],\n  \"weeklyRecommendations\": \"overall recommendations for this week\",\n  \"patterns\": \"any patterns noticed across groups or None\"\n}`;\n\nconst requestBody = {\n  model: \"llama-3.3-70b-versatile\",\n  temperature: 0.4,\n  max_tokens: 1500,\n  messages: [\n    {\n      role: \"system\",\n      content: \"You are an intelligent FYP supervision assistant. Generate concise professional briefings for university supervisors. Always respond in valid JSON only. No preamble, no markdown backticks. Just raw JSON.\"\n    },\n    {\n      role: \"user\",\n      content: prompt\n    }\n  ]\n};\n\nreturn {\n  json: {\n    ...data,\n    requestBody: requestBody\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "772a21e9-b8ac-4bfa-a21b-2ca0d3165451",
+      "name": "Build Briefing Request"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "Application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $processEnv.GROQ_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.requestBody) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "739a18b8-c691-4e45-b42f-60346b27ace2",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const previous = $('Build Briefing Request').item.json;\nconst rawResponse = $input.item.json;\n\n// Extract content\nconst contentStr = rawResponse.choices[0].message.content.trim();\n\n// Parse JSON safely\nlet briefing;\ntry {\n  briefing = JSON.parse(contentStr);\n} catch (e) {\n  briefing = {\n    overallSummary: contentStr,\n    groupBriefings: [],\n    priorityGroups: [],\n    weeklyRecommendations: '',\n    patterns: 'None'\n  };\n}\n\nreturn {\n  json: {\n    ...previous,\n    overallSummary: briefing.overallSummary,\n    groupBriefings: briefing.groupBriefings,\n    priorityGroups: briefing.priorityGroups,\n    weeklyRecommendations: briefing.weeklyRecommendations,\n    patterns: briefing.patterns\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "6c834de0-18a9-4b96-b6be-3e2627dd028a",
+      "name": "Parse Briefing Response"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.supervisorEmail }}",
+        "subject": "=📋 FYP Weekly Briefing — {{ $json.today }}",
+        "message": "=<div style=\"font-family: Arial, sans-serif; max-width: 650px; margin: 0 auto; padding: 20px;\">    <div style=\"background: #2c3e50; padding: 20px; border-radius: 8px 8px 0 0;\">     <h2 style=\"color: white; margin: 0;\">📋 FYP Weekly Supervision Briefing</h2>     <p style=\"color: #bdc3c7; margin: 5px 0 0 0;\">{{ $json.today }} — {{ $json.supervisorName }}</p>   </div>    <div style=\"border: 1px solid #eee; padding: 20px; border-radius: 0 0 8px 8px;\">      <!-- Overview -->     <div style=\"background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px;\">       <h3 style=\"margin: 0 0 10px 0; color: #2c3e50;\">Overview</h3>       <table style=\"width: 100%;\">         <tr>           <td style=\"padding: 5px; color: #27ae60;\">✅ On Track</td>           <td style=\"padding: 5px; font-weight: bold;\">{{ $json.onTrack }}</td>           <td style=\"padding: 5px; color: #f39c12;\">⚠️ At Risk</td>           <td style=\"padding: 5px; font-weight: bold;\">{{ $json.atRisk }}</td>           <td style=\"padding: 5px; color: #e74c3c;\">🔴 Behind</td>           <td style=\"padding: 5px; font-weight: bold;\">{{ $json.behind }}</td>         </tr>       </table>     </div>      <!-- Overall Summary -->     <h3 style=\"color: #2c3e50;\">Overall Summary</h3>     <p style=\"color: #34495e; line-height: 1.6;\">{{ $json.overallSummary }}</p>      <!-- Group Briefings -->     <h3 style=\"color: #2c3e50;\">Group Briefings</h3>     {{ $json.groupBriefings.map(g => `     <div style=\"border: 1px solid #eee; border-radius: 8px; padding: 15px; margin-bottom: 15px;\">       <div style=\"display: flex; justify-content: space-between; align-items: center;\">         <h4 style=\"margin: 0; color: #2c3e50;\">${g.groupName}</h4>         <span style=\"background: ${g.status === 'On Track' ? '#27ae60' : g.status === 'At Risk' ? '#f39c12' : '#e74c3c'}; color: white; padding: 3px 10px; border-radius: 20px; font-size: 12px;\">${g.status}</span>       </div>       <p style=\"color: #34495e; margin: 10px 0; line-height: 1.6;\">${g.summary}</p>       <p style=\"margin: 5px 0;\"><strong style=\"color: #7f8c8d;\">Concerns:</strong> ${g.concerns}</p>       <p style=\"margin: 5px 0;\"><strong style=\"color: #7f8c8d;\">Recommended Action:</strong> ${g.recommendedAction}</p>     </div>     `).join('') }}      <!-- Priority Groups -->     {{ $json.priorityGroups.length > 0 ? `     <div style=\"background: #fdf2f2; border-left: 4px solid #e74c3c; padding: 15px; margin: 20px 0; border-radius: 4px;\">       <strong style=\"color: #c0392b;\">⚠️ Priority Groups Needing Attention:</strong>       <p style=\"margin: 8px 0 0 0; color: #34495e;\">${$json.priorityGroups.join(', ')}</p>     </div>     ` : '' }}      <!-- Weekly Recommendations -->     <h3 style=\"color: #2c3e50;\">Weekly Recommendations</h3>     <p style=\"color: #34495e; line-height: 1.6;\">{{ $json.weeklyRecommendations }}</p>      <!-- Patterns -->     {{ $json.patterns !== 'None' ? `     <h3 style=\"color: #2c3e50;\">Patterns Noticed</h3>     <p style=\"color: #34495e; line-height: 1.6;\">${$json.patterns}</p>     ` : '' }}      <hr style=\"border: none; border-top: 1px solid #eee; margin: 20px 0;\"/>     <p style=\"color: #bdc3c7; font-size: 12px; margin: 0;\">       FYP Supervision System — Automated Monday Briefing<br/>       Full data: <a href=\"https://docs.google.com/spreadsheets/d/1lbimmGhvmcjSiK8eg2s6qbL3r0R8vwXl0mdymr0xM7Y\">View Google Sheet</a>     </p>    </div> </div>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "1a260604-3a63-415e-8b24-be89eab416ae",
+      "name": "Send a message",
+      "webhookId": "b6c36b13-d901-43ba-a9ab-37b1e0561b2f",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "RPmVitT3NH9aSnTO",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read All Submissions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Submissions": {
+      "main": [
+        [
+          {
+            "node": "Read Groups Registry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Groups Registry": {
+      "main": [
+        [
+          {
+            "node": "Group and Analyze",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Group and Analyze": {
+      "main": [
+        [
+          {
+            "node": "Build Briefing Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Briefing Request": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Parse Briefing Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Briefing Response": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "70dbd372-583d-4693-b7ea-86252b2b3a5e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4358cd4aaedaf1953c007e01bb8bbc0d484275f3ceca59ecc53369e35ad5eb54"
+  },
+  "id": "l2kKoXzuwxxPCAB9",
+  "tags": []
+}
